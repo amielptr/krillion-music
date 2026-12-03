@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#050a14" />
+<title>KRILLION MUSIC &middot; the daily dive</title>
+<meta name="description" content="Seven music prompts a day. Rare answers sink you deeper. Obvious ones barely count. One in a krillion." />
+<link rel="icon" href="assets/krillion.png" />
+<link rel="apple-touch-icon" href="assets/krillion.png" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="sea" class="ds-sea"></canvas>
+  <div class="ds-vignette"></div>
+  <div class="ds-crt"></div>
+
+  <div id="boot" class="ds-boot">
+    <img class="krill" src="assets/krillion.png" alt="" />
+    <p class="ds-boot-label">descending&hellip;</p>
+  </div>
+
+  <button id="menuBtn" class="menu-trigger" aria-label="Open menu" aria-haspopup="dialog" aria-controls="site-menu">
+    <svg viewBox="0 0 20 20" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 3h16v3H2zm0 6h16v3H2zm0 6h16v3H2z"></path></svg>
+  </button>
+  <button id="muteBtn" class="ds-mute" aria-label="Toggle sound" title="Toggle sound">
+    <svg viewBox="0 0 20 16" fill="currentColor" aria-hidden="true"><path d="M1 6h3v4H1zM4 4h2v8H4zM6 2h2v12H6zM8 5h2v6H8zM12 5h2v6h-2zM14 3h2v10h-2zM16 1h2v14h-2z"></path></svg>
+  </button>
+
+  <dialog id="site-menu" class="site-menu" aria-labelledby="site-menu-title">
+    <div class="site-menu-panel">
+      <header class="site-menu-header">
+        <div><p class="site-menu-eyebrow">KRILLION MUSIC</p><h2 id="site-menu-title">Menu</h2></div>
+        <button type="button" class="site-menu-close" aria-label="Close menu">&times;</button>
+      </header>
+      <p class="fathom"><span>Dive in</span></p>
+      <nav class="site-menu-nav" aria-label="Main navigation">
+        <a href="#/" data-nav="home"><span class="nav-ico">&#x25BC;</span><span>Daily dive</span></a>
+        <a href="#/packs" data-nav="packs"><span class="nav-ico">&#9835;</span><span>Artist packs</span></a>
+        <a href="#/archive" data-nav="archive"><span class="nav-ico">&#x27F2;</span><span>Archive</span></a>
+        <a href="#/unlimited" data-nav="unlimited"><span class="nav-ico">&#x221E;</span><span>Unlimited</span></a>
+        <a href="#/faq" data-nav="faq"><span class="nav-ico">?</span><span>How it works</span></a>
+        <button type="button" id="menuSettings"><span class="nav-ico">&#9881;</span><span>Settings</span></button>
+      </nav>
+      <div class="site-menu-settings" id="menuSettingsPanel" hidden>
+        <button type="button" class="setting-row" id="setSound"><span>Sound</span><b>on</b></button>
+        <button type="button" class="setting-row" id="setContrast"><span>High contrast</span><b>off</b></button>
+        <button type="button" class="setting-row" id="setMotion"><span>Reduce motion</span><b>off</b></button>
+      </div>
+      <footer class="site-menu-footer">one in a krillion.</footer>
+    </div>
+  </dialog>
+
+  <main id="app">
+    <!-- HOME -->
+    <section id="screen-home" class="screen active">
+      <div class="home-inner">
+        <p class="home-eyebrow">&#9835; &nbsp;THE MUSIC DIVE&nbsp; &#9835;</p>
+        <h1 class="ds-title" aria-label="KRILLION"><span>K</span>RILLION</h1>
+        <p class="ds-tagline">the music dive</p>
+        <p class="ds-subline">Seven prompts a day. Rare answers sink you deeper.<br />Obvious ones barely count.</p>
+
+        <div class="home-meta" id="homeMeta">DAY &mdash; &middot; STREAK 0</div>
+
+        <button id="beginDaily" class="ds-begin-btn">&#9660; BEGIN DESCENT &#9660;</button>
+        <p class="home-note" id="homeNote">Seven prompts. Same for everyone. How far down can you go?</p>
+
+        <details class="ds-howto">
+          <summary>How to play</summary>
+          <ul>
+            <li>Seven prompts. You get one answer each.</li>
+            <li>Rarer answers sink you deeper and score more.</li>
+            <li>Obvious answers barely count.</li>
+            <li>Find the deepest cut you can in 25 seconds.</li>
+          </ul>
+        </details>
+
+        <div class="artist-pick">
+          <div class="artist-pick-head"><span>OR DIVE BY ARTIST</span><a href="#/packs">all &rarr;</a></div>
+          <div id="artistGrid" class="artist-grid"></div>
+        </div>
+
+        <div class="home-links">
+          <a href="#/archive">&#x27F2; archive</a>
+          <a href="#/unlimited">&#x221E; unlimited</a>
+          <a href="#/faq">? how it works</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAY -->
+    <section id="screen-play" class="screen">
+      <div class="ds-hud">
+        <div class="ds-pod ds-px">
+          <div class="label">DEPTH</div>
+          <div class="ds-depth-num" id="hudDepth">0m</div>
+        </div>
+        <div class="ds-hud-mid">
+          <div class="ds-dots" id="hudDots"></div>
+          <div class="ds-prompt-count" id="hudCount">PROMPT 1 / 7</div>
+        </div>
+        <div class="ds-pod ds-px ds-score-pod">
+          <div class="label">SCORE</div>
+          <div class="ds-score-num" id="hudScore">0</div>
+        </div>
+      </div>
+
+      <div id="ambientL" class="ds-amb L"></div>
+      <div id="ambientR" class="ds-amb R"></div>
+
+      <div class="ds-stage-mid">
+        <div id="promptCard" class="ds-card ds-px">
+          <div class="rnd" id="promptRound">PROMPT 1 / 7</div>
+          <div class="prompt" id="promptText">&hellip;</div>
+          <div class="hint">&#9660; rarer answers sink deeper &#9660;</div>
+        </div>
+        <div id="landed" class="ds-landed" hidden></div>
+      </div>
+
+      <div id="previewPill" class="ds-preview-pill">descending&hellip; the clock starts in <b>3</b></div>
+      <div id="reject" class="ds-reject" aria-live="polite"></div>
+      <div id="correction" class="ds-correction" aria-live="polite"></div>
+
+      <form id="dock" class="ds-dock" autocomplete="off">
+        <div class="ds-dock-inner">
+          <div class="ds-sonar-wrap">
+            <div class="ds-sonar-scope">
+              <div class="ds-sweep"></div>
+              <div class="ds-time-digits" id="timeDigits">25</div>
+            </div>
+          </div>
+          <div class="ds-input-col">
+            <input id="answerInput" class="ds-input" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name a deeper cut&hellip;" />
+            <div class="ds-fuse"><div class="ds-fuse-fill" id="fuseFill"></div></div>
+          </div>
+          <button id="diveBtn" type="submit" class="ds-dive-btn">DIVE</button>
+        </div>
+      </form>
+
+      <div id="nextWrap" class="ds-next-wrap" hidden>
+        <button id="nextBtn" class="ds-next-btn">DESCEND &#9660;</button>
+      </div>
+    </section>
+
+    <!-- DONE -->
+    <section id="screen-done" class="screen">
+      <div class="ds-done">
+        <div class="ds-done-inner" id="doneInner"></div>
+      </div>
+    </section>
+
+    <!-- ARTIST PACKS -->
+    <section id="screen-packs" class="screen">
+      <div class="page-inner">
+        <a class="back-link" href="#/">&larr; back to the dive</a>
+        <p class="page-eyebrow">THEMED PACKS</p>
+        <h2 class="page-title">Dive by artist</h2>
+        <p class="page-sub">Pick a catalog. Seven prompts, all about them. Same set for everyone today.</p>
+        <div id="packsGrid" class="artist-grid packs"></div>
+      </div>
+    </section>
+
+    <!-- ARCHIVE -->
+    <section id="screen-archive" class="screen">
+      <div class="page-inner">
+        <a class="back-link" href="#/">&larr; back to the dive</a>
+        <p class="page-eyebrow">DIVE LOG</p>
+        <h2 class="page-title">Archive</h2>
+        <p class="page-sub">Past daily dives. Replay any you missed.</p>
+        <div id="archiveList" class="archive-list"></div>
+      </div>
+    </section>
+
+    <!-- UNLIMITED -->
+    <section id="screen-unlimited" class="screen">
+      <div class="page-inner narrow">
+        <a class="back-link" href="#/">&larr; back to the dive</a>
+        <p class="page-eyebrow">THE ENDLESS DIVE</p>
+        <h2 class="page-title">Unlimited</h2>
+        <p class="page-sub">Fresh prompts every dive. No waiting for tomorrow.</p>
+        <button id="beginUnlimited" class="ds-begin-btn">&#9660; START A DIVE &#9660;</button>
+        <p class="page-sub small">Your daily streak only counts the Daily Dive.</p>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="screen-faq" class="screen">
+      <div class="page-inner narrow faq">
+        <a class="back-link" href="#/">&larr; back to the dive</a>
+        <p class="page-eyebrow">THE FINE PRINT</p>
+        <h2 class="page-title">How it works</h2>
+
+        <h3>How do I play?</h3>
+        <p>Seven prompts, one answer each. You have 25 seconds per prompt. Rarer answers sink you deeper and score more points. The obvious ones barely count.</p>
+
+        <h3>How is rarity scored?</h3>
+        <p>Every accepted answer carries a rarity tier, from Plankton up to the One in a Krillion. The deeper the cut, the higher the tier. A perfect day is 700 points and 7,000m.</p>
+
+        <h3>What are the tiers?</h3>
+        <ul>
+          <li><b style="color:#8fa3c4">Plankton</b> &mdash; the answer everyone blurts out. 10 pts.</li>
+          <li><b style="color:#ff9f43">Too Clever</b> &mdash; a famously &ldquo;obscure&rdquo; pick everyone reaches for. 15 pts.</li>
+          <li><b style="color:#4de3ff">Schooler</b> &mdash; solid, swims with the school. 30 pts.</li>
+          <li><b style="color:#ff5252">Rare</b> &mdash; genuinely uncommon. 60 pts.</li>
+          <li><b style="color:#9d7bff">Deep Cut</b> &mdash; true obscurity. 85 pts.</li>
+          <li><b style="color:#ffd166">One in a Krillion</b> &mdash; the designated gem. 100 pts.</li>
+        </ul>
+
+        <h3>Why was my answer not listed?</h3>
+        <p>The answer sets are curated from discographies, charts and collaborations. If a real answer is missing, it just wasn&rsquo;t in this dive&rsquo;s set &mdash; try another within the clock.</p>
+
+        <h3>Why is autocorrect so generous?</h3>
+        <p>Some answers have aliases, and being a letter or two off can land you on a different track. It&rsquo;s part of the fun. Spelling is forgiving; rarity is not.</p>
+
+        <h3>Do artist packs count for my streak?</h3>
+        <p>No. Only the Daily Dive counts toward your streak. Artist packs and Unlimited are for practice and bragging rights.</p>
+
+        <p class="faq-foot">Made as a music tribute. Not affiliated with krillion.io.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="globals.js"></script>
+  <script src="logic.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
