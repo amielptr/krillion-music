@@ -144,7 +144,7 @@ img { image-rendering: pixelated; }
 #app { position: fixed; inset: 0; z-index: 10; }
 .screen { position: absolute; inset: 0; display: none; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .screen.active { display: block; }
-#screen-play.active { overflow: hidden; }
+#screen-play.active { overflow: hidden; overflow: clip; }
 
 /* ---------- home ---------- */
 #screen-home { display: none; }
@@ -291,9 +291,17 @@ img { image-rendering: pixelated; }
 .ds-prompt-count { color: var(--color-drift); letter-spacing: 0.2em; font-size: 11px; }
 
 /* mascot + dive fx */
+.ds-diver {
+  position: absolute; z-index: 11; left: 0; top: 0; width: 64px; height: 64px;
+  pointer-events: none; will-change: transform;
+}
+.ds-diver::before {
+  content: ""; position: absolute; inset: -12px; border-radius: 50%;
+  background: radial-gradient(circle, #ff5d8f2e, #ff5d8f00 70%);
+}
 .ds-mascot {
-  position: absolute; z-index: 11; left: 16px; bottom: calc(98px + env(safe-area-inset-bottom));
-  width: 48px; height: 48px; image-rendering: pixelated; pointer-events: none; user-select: none;
+  position: relative; z-index: 1; display: block; width: 100%; height: 100%;
+  image-rendering: pixelated; pointer-events: none; user-select: none;
   filter: drop-shadow(0 0 12px #ff5d8f66);
   animation: ds-swim 3.4s ease-in-out infinite;
   transform-origin: 50% 50%;

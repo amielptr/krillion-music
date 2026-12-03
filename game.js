@@ -116,6 +116,8 @@
   let viewDepth = 0;
   let particles = [], notes = [], creatures = [], bubbles = [];
   let plungeActive = 0, plungeImpulse = 0;
+  let diverX = 0, diverY = 0;
+  let diveBounds = { top: 300, bottom: 600 };
   let lastFrame = 0;
 
   const STOPS = [
@@ -232,8 +234,31 @@
     ctx.restore();
   }
 
-  function drawPlungeLines(now) {
-    if (!plungeActive) return;
+  function drawDiveTrail() {
+    if (!isPlaying() || !state.key) return;
+    const x = diverX;
+    const top = diveBounds.top - 30;
+    const bottom = diveBounds.bottom + 20;
+    if (top >= bottom) return;
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.setLineDash([2, 9]);
+    ctx.strokeStyle = "rgba(125,147,184,0.12)";
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
+    const mid = Math.min(bottom, Math.max(top, diverY));
+    ctx.strokeStyle = "rgba(77,227,255,0.22)";
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, mid); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(77,227,255,0.28)";
+    for (let y = top + 22; y < mid - 8; y += 48) {
+      ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 6); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(77,227,255,0.3)";
+    ctx.beginPath(); ctx.arc(x, mid, 32, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlungeLines(now) {    if (!plungeActive) return;
     const t = (now - plungeActive) / 650;
     if (t < 0 || t >= 1) return;
     const a = (1 - t) * 0.32;
@@ -323,6 +348,7 @@
     sea.style.width = W + "px"; sea.style.height = H + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     initParticles();
+    updateDiveBounds();
   }
 
   function drawSea(time, dt) {
@@ -389,6 +415,7 @@
 
     drawBubbles(dt);
     if (isPlaying() || state.phase === "done") drawDepthRuler(d);
+    drawDiveTrail();
     drawPlungeLines(time);
   }
 
@@ -423,6 +450,7 @@
     }
     viewDepth += (target - viewDepth) * Math.min(1, dt / 210);
     if (Math.abs(target - viewDepth) < 0.4) viewDepth = target;
+    updateDiver(t, dt);
     drawSea(t, dt);
     if (isPlaying()) {
       const hd = $("hudDepth");
@@ -562,6 +590,8 @@
     resetMascot();
     beginRound(0);
     showScreen("play");
+    updateDiveBounds();
+    resetDiver();
     sfx("begin");
   }
 
@@ -602,6 +632,11 @@
       beginRoundUI();
       saveProgress();
     }
+    resetDiver();
+    if (state.phase === "feedback" && state.results.length) {
+      const last = state.results[state.results.length - 1];
+      setDiverAura(L.TIERS[last.tier].color);
+    }
   }
 
   function beginRound(index) {
@@ -638,6 +673,7 @@
     correction.classList.remove("show");
     input.value = "";
     updateDots(); updateHud();
+    updateDiveBounds();
   }
 
   /* ---------------- timer ---------------- */
@@ -672,7 +708,7 @@
     showDock(true);
     disableInput(false);
     updateTimer(L.ANSWER_MS);
-    try { input.focus(); } catch (e) {}
+    try { input.focus({ preventScroll: true }); } catch (e) {}
     saveProgress();
   }
   function doTimeout() {
@@ -736,6 +772,7 @@
     updateDots(); updateHud();
     playPlunge(82);
     blubMascot();
+    setDiverAura(L.TIERS[result.tier].color);
     const prev = $("hudScore");
     if (prev) { prev.classList.remove("slam"); void prev.offsetWidth; prev.classList.add("slam"); }
   }
@@ -973,7 +1010,7 @@
   /* ---------------- dock/input ui ---------------- */
   function showDock(focus) {
     dock.classList.add("show");
-    if (focus) { try { input.focus(); } catch (e) {} }
+    if (focus) { try { input.focus({ preventScroll: true }); } catch (e) {} }
   }
   function hideDock() { dock.classList.remove("show", "hot"); }
   function disableInput(dis) {
@@ -1032,6 +1069,47 @@
   function resetMascot() {
     if (!mascot) return;
     mascot.classList.remove("diving", "blub");
+  }
+
+  /* ---------------- player diver ---------------- */
+  function updateDiveBounds() {
+    const mobile = W < 560;
+    const top = mobile ? Math.max(H * 0.50, 380) : Math.max(H * 0.42, 330);
+    const bottom = Math.max(top + 90, Math.min(H - 150, H * 0.86));
+    diveBounds = { top: top, bottom: bottom };
+  }
+  function diverTargetPos() {
+    const prog = Math.pow(clamp((state.score || 0) / L.MAX_DAY_SCORE, 0, 1), 0.72);
+    return {
+      x: W * 0.5,
+      y: diveBounds.top + (diveBounds.bottom - diveBounds.top) * prog,
+    };
+  }
+  function applyDiver() {
+    if (!diver) return;
+    diver.style.transform = "translate3d(" + (diverX - 32) + "px," + (diverY - 32) + "px,0)";
+  }
+  function resetDiver() {
+    if (!diver) return;
+    const t = diverTargetPos();
+    diverX = t.x; diverY = t.y;
+    applyDiver();
+    setDiverAura("#ff5d8f");
+  }
+  function updateDiver(time, dt) {
+    if (!diver) return;
+    const t = diverTargetPos();
+    diverX = t.x + Math.sin(time * 0.0012) * 7;
+    diverY += (t.y - diverY) * Math.min(1, dt / 240);
+    if (Math.abs(t.y - diverY) < 0.5) diverY = t.y;
+    applyDiver();
+    if (isPlaying() && Math.abs(t.y - diverY) > 1.5 && Math.random() < 0.24) {
+      spawnBubbles(1, diverX + (Math.random() - 0.5) * 18, diverY + 18);
+    }
+  }
+  function setDiverAura(color) {
+    if (!mascot) return;
+    mascot.style.filter = "drop-shadow(0 0 14px " + color + "aa)";
   }
 
   /* ---------------- home ---------------- */
@@ -1189,6 +1267,7 @@
   const hudScore = $("hudScore");
   const homeMeta = $("homeMeta");
   const mascot = $("mascot");
+  const diver = $("diver");
   const fxLayer = $("fxLayer");
 
   function bindEvents() {
@@ -1224,7 +1303,20 @@
     });
 
     window.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && menu.open) { closeMenu(); }
+      if (e.key === "Escape" && menu.open) { closeMenu(); return; }
+      if (e.key !== "Enter") return;
+      if (menu.open) return;
+      if (!isPlaying()) return;
+      if (state.phase === "preview") {
+        e.preventDefault();
+        startAnswering();
+      } else if (state.phase === "answering") {
+        e.preventDefault();
+        submitAnswer();
+      } else if (state.phase === "feedback" && !state.transitioning) {
+        e.preventDefault();
+        nextRound();
+      }
     });
   }
 
@@ -1287,3 +1379,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
+
+
