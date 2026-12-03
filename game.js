@@ -2,12 +2,13 @@
 (function () {
   "use strict";
 
-  const DATA = {
+  const L = window.KM_LOGIC;
+  const BASE_DATA = {
     artists: (window.MUSIC_DATA && window.MUSIC_DATA.artists) || [],
     artistById: (window.MUSIC_DATA && window.MUSIC_DATA.artistById) || {},
     global: (window.MUSIC_GLOBAL && window.MUSIC_GLOBAL.global) || [],
   };
-  const L = window.KM_LOGIC;
+  const DATA = L.mergeCatalog(BASE_DATA, window.MUSIC_CATALOG || {}, window.MUSIC_MANUAL || {});
   const ROUNDS = L.ROUNDS_PER_DAY;
 
   /* ---------------- tiny helpers ---------------- */
@@ -113,7 +114,8 @@
   const ctx = sea.getContext("2d");
   let W = 0, H = 0, dpr = 1;
   let viewDepth = 0;
-  let particles = [], notes = [];
+  let particles = [], notes = [], creatures = [], bubbles = [];
+  let plungeActive = 0, plungeImpulse = 0;
   let lastFrame = 0;
 
   const STOPS = [
@@ -134,6 +136,119 @@
     return [r, g, bl];
   }
   function rgb(c, a) { return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + (a == null ? 1 : a) + ")"; }
+
+  function drawCreature(c, time, dt) {
+    const still = settings && settings.motion;
+    if (!still) c.x += c.dir * c.speed * (dt / 16.7);
+    if (c.dir > 0 && c.x > W + c.size * 2) c.x = -c.size * 2;
+    if (c.dir < 0 && c.x < -c.size * 2) c.x = W + c.size * 2;
+    const y = c.y + Math.sin(time * 0.001 + c.ph) * 6;
+    const a = c.a * (0.55 + 0.45 * clamp(1 - Math.abs(y - H * 0.5) / (H * 0.9), 0, 1));
+    const s = c.size;
+    ctx.save();
+    ctx.translate(c.x, y);
+    ctx.scale(c.dir, 1);
+    ctx.globalAlpha = a;
+    if (c.kind === "jelly") {
+      ctx.fillStyle = "#96d2ff";
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.5, Math.PI, 0); ctx.lineTo(s * 0.5, s * 0.2); ctx.lineTo(-s * 0.5, s * 0.2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#96d2ff"; ctx.lineWidth = 1;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath(); ctx.moveTo(i * s * 0.18, s * 0.2);
+        ctx.quadraticCurveTo(i * s * 0.18 + Math.sin(time * 0.003 + i) * s * 0.15, s * 0.7, i * s * 0.18, s);
+        ctx.stroke();
+      }
+    } else if (c.kind === "whale") {
+      ctx.fillStyle = "#78aadc";
+      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.75, s * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-s * 0.7, 0); ctx.lineTo(-s * 1.05, -s * 0.28); ctx.lineTo(-s * 1.05, s * 0.28); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-s * 0.1, s * 0.2); ctx.lineTo(s * 0.12, s * 0.5); ctx.lineTo(-s * 0.3, s * 0.36); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.fillStyle = c.kind === "angler" ? "#5a96d2" : "#82b4e6";
+      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.55, s * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-s * 0.45, 0); ctx.lineTo(-s * 0.85, -s * 0.28); ctx.lineTo(-s * 0.85, s * 0.28); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#050a14";
+      ctx.beginPath(); ctx.arc(s * 0.26, -s * 0.06, s * 0.045, 0, Math.PI * 2); ctx.fill();
+      if (c.kind === "angler") {
+        ctx.strokeStyle = "#96e6ff"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(s * 0.2, -s * 0.2); ctx.quadraticCurveTo(s * 0.35, -s * 0.6, s * 0.55, -s * 0.45); ctx.stroke();
+        ctx.globalAlpha = a * (0.6 + 0.4 * Math.sin(time * 0.004 + c.ph));
+        const gl = ctx.createRadialGradient(s * 0.55, -s * 0.45, 0, s * 0.55, -s * 0.45, s * 0.4);
+        gl.addColorStop(0, "rgba(180,240,255,0.95)"); gl.addColorStop(1, "rgba(180,240,255,0)");
+        ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(s * 0.55, -s * 0.45, s * 0.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function spawnBubbles(n, x, y) {
+    if (settings && settings.motion) return;
+    for (let i = 0; i < n; i++) {
+      bubbles.push({
+        x: x + (Math.random() - 0.5) * 140, y: y + Math.random() * 50,
+        r: 1.5 + Math.random() * 5, vy: -(0.5 + Math.random() * 1.2),
+        ph: Math.random() * 6.28, a: 0.2 + Math.random() * 0.5,
+        life: 1, maxLife: 1100 + Math.random() * 1100,
+      });
+    }
+  }
+  function drawBubbles(dt) {
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const b = bubbles[i];
+      b.y += b.vy * (dt / 16.7);
+      b.x += Math.sin(performance.now() * 0.002 + b.ph) * 0.3;
+      b.life -= dt / b.maxLife;
+      if (b.life <= 0 || b.y < -20) { bubbles.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.min(1, b.life * 1.6) * b.a;
+      ctx.strokeStyle = "#cfeaff"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "rgba(120,220,255,0.22)"; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawDepthRuler(d) {
+    if (W < 480) return;
+    const scale = 0.07;
+    const start = Math.max(0, Math.floor((d - 600) / 1000) * 1000);
+    const end = d + 2600;
+    ctx.save();
+    ctx.font = "12px VT323, monospace";
+    ctx.textAlign = "right";
+    for (let m = start; m <= end; m += 1000) {
+      const y = H * 0.52 + (m - d) * scale;
+      if (y < 74 || y > H - 96) continue;
+      const major = m % 5000 === 0;
+      ctx.strokeStyle = major ? "rgba(125,147,184,0.32)" : "rgba(125,147,184,0.16)";
+      ctx.setLineDash([3, 7]);
+      ctx.beginPath(); ctx.moveTo(W - (major ? 112 : 72), y); ctx.lineTo(W - 16, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = major ? "rgba(125,147,184,0.78)" : "rgba(125,147,184,0.46)";
+      ctx.fillText(fmt(m) + "m", W - 18, y - 3);
+    }
+    const cy = H * 0.52;
+    ctx.fillStyle = "rgba(77,227,255,0.8)";
+    ctx.beginPath(); ctx.moveTo(W - 25, cy - 5); ctx.lineTo(W - 16, cy); ctx.lineTo(W - 25, cy + 5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPlungeLines(now) {
+    if (!plungeActive) return;
+    const t = (now - plungeActive) / 650;
+    if (t < 0 || t >= 1) return;
+    const a = (1 - t) * 0.32;
+    ctx.save();
+    ctx.strokeStyle = "rgba(200,235,255," + a + ")";
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 97 + i * 53) % W;
+      const off = (now * 0.35 + i * 90) % (H * 1.2);
+      const y = off - H * 0.1;
+      const len = 40 + (i % 5) * 22;
+      ctx.lineWidth = 1 + (i % 3);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + len); ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   const AMBIENT = [
     { d: 0, text: "the surface \u2014 where every dive begins", side: "L" },
@@ -165,6 +280,8 @@
   function initParticles() {
     particles = [];
     notes = [];
+    creatures = [];
+    bubbles = [];
     const pc = clamp(Math.round((W * H) / 15000), 40, 120);
     for (let i = 0; i < pc; i++) {
       particles.push({
@@ -181,6 +298,21 @@
         size: 12 + Math.random() * 18, vy: -(0.16 + Math.random() * 0.5),
         ph: Math.random() * Math.PI * 2, a: 0.08 + Math.random() * 0.22,
         color: Math.random() < 0.5 ? "#4de3ff" : Math.random() < 0.5 ? "#ff5d8f" : "#cfe0ff",
+      });
+    }
+    const kinds = ["fish", "fish", "jelly", "whale", "fish", "angler"];
+    const cc = W < 700 ? 3 : 6;
+    for (let i = 0; i < cc; i++) {
+      const kind = kinds[i % kinds.length];
+      creatures.push({
+        kind: kind,
+        x: Math.random() * W,
+        y: H * (0.18 + Math.random() * 0.66),
+        size: kind === "whale" ? 46 + Math.random() * 40 : kind === "jelly" ? 20 + Math.random() * 22 : 14 + Math.random() * 20,
+        dir: Math.random() < 0.5 ? -1 : 1,
+        speed: 0.08 + Math.random() * 0.22,
+        ph: Math.random() * Math.PI * 2,
+        a: 0.08 + Math.random() * 0.14,
       });
     }
   }
@@ -224,6 +356,8 @@
       ctx.restore();
     }
 
+    for (let i = 0; i < creatures.length; i++) drawCreature(creatures[i], time, dt);
+
     const step = Math.min(3, 1 + d / 2400);
     const motionK = settings && settings.motion ? 0 : 1;
     ctx.fillStyle = "#dfeaff";
@@ -252,6 +386,10 @@
     }
     ctx.globalAlpha = 1;
     ctx.textAlign = "start";
+
+    drawBubbles(dt);
+    if (isPlaying() || state.phase === "done") drawDepthRuler(d);
+    drawPlungeLines(time);
   }
 
   function updateAmbient(d) {
@@ -277,7 +415,12 @@
   function frame(t) {
     const dt = lastFrame ? Math.min(60, t - lastFrame) : 16.7;
     lastFrame = t;
-    const target = state.depth || 0;
+    let target = state.depth || 0;
+    if (plungeActive) {
+      const el = t - plungeActive;
+      if (el >= 0 && el < 700) target += plungeImpulse * (1 - el / 700);
+      else plungeActive = 0;
+    }
     viewDepth += (target - viewDepth) * Math.min(1, dt / 210);
     if (Math.abs(target - viewDepth) < 0.4) viewDepth = target;
     drawSea(t, dt);
@@ -416,6 +559,7 @@
     viewDepth = 0;
     lastAmbient = null;
     ambL.classList.remove("show"); ambR.classList.remove("show");
+    resetMascot();
     beginRound(0);
     showScreen("play");
     sfx("begin");
@@ -433,6 +577,7 @@
     };
     if ((state.results || []).length > state.roundIndex + 1) state.results = state.results.slice(0, state.roundIndex + 1);
     viewDepth = state.depth;
+    resetMascot();
     if (menu.open) menu.close();
     showScreen("play");
 
@@ -589,6 +734,8 @@
     cardHideTimer = setTimeout(function () { promptCard.hidden = true; }, 280);
     showFeedback(result);
     updateDots(); updateHud();
+    playPlunge(82);
+    blubMascot();
     const prev = $("hudScore");
     if (prev) { prev.classList.remove("slam"); void prev.offsetWidth; prev.classList.add("slam"); }
   }
@@ -619,11 +766,19 @@
   }
 
   function nextRound() {
-    if (state.phase !== "feedback") return;
+    if (state.phase !== "feedback" || state.transitioning) return;
     sfx("sink");
-    if (state.roundIndex >= ROUNDS - 1) { finish(); return; }
-    state.roundIndex += 1;
-    beginRound(state.roundIndex);
+    state.transitioning = true;
+    nextWrap.hidden = true;
+    playPlunge(150);
+    diveMascot();
+    const last = state.roundIndex >= ROUNDS - 1;
+    setTimeout(function () {
+      state.transitioning = false;
+      if (last) { finish(); return; }
+      state.roundIndex += 1;
+      beginRound(state.roundIndex);
+    }, 380);
   }
 
   /* ---------------- finish / done ---------------- */
@@ -834,6 +989,51 @@
     rejectTimer = setTimeout(function () { reject.classList.remove("show"); }, 2400);
   }
 
+  /* ---------------- dive effects ---------------- */
+  function bubbleBurst(n) {
+    if (!fxLayer || (settings && settings.motion)) return;
+    for (let i = 0; i < n; i++) {
+      const b = document.createElement("span");
+      b.className = "fx-bubble";
+      const size = 3 + Math.random() * 10;
+      b.style.width = size + "px"; b.style.height = size + "px";
+      b.style.left = (W * 0.5 + (Math.random() - 0.5) * Math.min(W * 0.8, 520)) + "px";
+      b.style.top = (H * 0.72 + Math.random() * 80) + "px";
+      b.style.animationDuration = (0.9 + Math.random() * 1.0) + "s";
+      b.style.animationDelay = (Math.random() * 0.15) + "s";
+      fxLayer.appendChild(b);
+      (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2600); })(b);
+    }
+  }
+  function playPlunge(strength) {
+    strength = strength || 120;
+    plungeActive = performance.now();
+    plungeImpulse = strength;
+    spawnBubbles(clamp(Math.round(strength / 5), 10, 34), W * 0.5, H * 0.74);
+    bubbleBurst(clamp(Math.round(strength / 8), 8, 22));
+    if (!fxLayer) return;
+    const flash = document.createElement("div");
+    flash.className = "plunge-flash";
+    fxLayer.appendChild(flash);
+    setTimeout(function () { if (flash.parentNode) flash.parentNode.removeChild(flash); }, 620);
+  }
+  function blubMascot() {
+    if (!mascot) return;
+    mascot.classList.remove("blub"); void mascot.offsetWidth; mascot.classList.add("blub");
+    clearTimeout(mascot._blub);
+    mascot._blub = setTimeout(function () { mascot.classList.remove("blub"); }, 540);
+  }
+  function diveMascot() {
+    if (!mascot) return;
+    mascot.classList.remove("diving", "blub"); void mascot.offsetWidth; mascot.classList.add("diving");
+    clearTimeout(mascot._dive);
+    mascot._dive = setTimeout(function () { mascot.classList.remove("diving"); }, 840);
+  }
+  function resetMascot() {
+    if (!mascot) return;
+    mascot.classList.remove("diving", "blub");
+  }
+
   /* ---------------- home ---------------- */
   function buildArtistGrid(container, list) {
     container.innerHTML = "";
@@ -988,6 +1188,8 @@
   const hudCount = $("hudCount");
   const hudScore = $("hudScore");
   const homeMeta = $("homeMeta");
+  const mascot = $("mascot");
+  const fxLayer = $("fxLayer");
 
   function bindEvents() {
     $("beginDaily").addEventListener("click", function () { startDive("daily"); });

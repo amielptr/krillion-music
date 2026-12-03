@@ -239,9 +239,21 @@
     });
     answers.forEach(function (a) { a.tier = tierForPop(a.pop); });
 
-    const minPop = answers.reduce(function (m, a) { return Math.min(m, a.pop); }, 100);
-    const pool = answers.filter(function (a) { return a.pop <= minPop + 4; });
-    const gem = pool[Math.floor(rng() * pool.length)] || answers[0];
+    let gemPool;
+    const songish = answers.filter(function (a) { return a.kind === "song"; });
+    if (answers.length >= 12 && songish.length) {
+      // large catalogue: pick a fun, findable deep cut rather than the most
+      // obscure noise. (Krillion also picks its gem for fun, not pure rarity.)
+      gemPool = songish.filter(function (a) { return a.pop >= 18 && a.pop <= 42 && a.album; });
+      if (!gemPool.length) gemPool = songish.filter(function (a) { return a.pop >= 18 && a.pop <= 42; });
+      if (!gemPool.length) gemPool = answers.filter(function (a) { return a.pop >= 18 && a.pop <= 42; });
+      if (!gemPool.length) gemPool = answers;
+    } else {
+      const minPop = answers.reduce(function (m, a) { return Math.min(m, a.pop); }, 100);
+      gemPool = answers.filter(function (a) { return a.pop <= minPop + 3; });
+      if (!gemPool.length) gemPool = answers;
+    }
+    const gem = gemPool[Math.floor(rng() * gemPool.length)] || answers[0];
     gem.tier = "krillion";
 
     const out = {
@@ -462,6 +474,101 @@
     return finalize(shuffle(prompts, rng).slice(0, ROUNDS_PER_DAY));
   }
 
+  function albumKey(t) {
+    let s = String(t || "").toLowerCase();
+    s = s.replace(/\([^)]*\)/g, function (m) {
+      return /deluxe|edition|version|remaster|anniversary|expanded|bonus|intl|international|fomo|scary|taylor|complete/.test(m) ? " " : m;
+    });
+    s = s.replace(/\[[^\]]*\]/g, function (m) {
+      return /deluxe|edition|version|remaster|bonus/.test(m) ? " " : m;
+    });
+    s = s.replace(/\b(scary hours edition|deluxe edition|deluxe|expanded edition|bonus track|intl version|international version|taylors version|fomo|remastered|remaster)\b/g, " ");
+    return normalize(s);
+  }
+
+  function mergeCatalog(base, catalog, manual) {
+    catalog = catalog || {};
+    manual = manual || {};
+    const artists = (base.artists || []).map(function (a) {
+      return {
+        id: a.id, name: a.name, emoji: a.emoji, color: a.color, genre: a.genre, blurb: a.blurb,
+        songs: (a.songs || []).map(function (s) { return { t: s.t, pop: s.pop, album: s.album || null, aliases: (s.aliases || []).slice(), feat: (s.feat || []).slice() }; }),
+        albums: (a.albums || []).map(function (al) { return { t: al.t, year: al.year, pop: al.pop, aliases: (al.aliases || []).slice() }; }),
+        collabs: (a.collabs || []).map(function (c) { return { t: c.t, pop: c.pop, aliases: (c.aliases || []).slice() }; }),
+      };
+    });
+    const byId = {};
+    artists.forEach(function (a) { byId[a.id] = a; });
+    const baseById = base.artistById || {};
+
+    artists.forEach(function (a) {
+      const baseArtist = baseById[a.id] || {};
+      const curatedSongKeys = {};
+      (baseArtist.songs || []).forEach(function (s) { curatedSongKeys[normalize(s.t)] = 1; });
+      const curatedAlbumKeys = {};
+      (baseArtist.albums || []).forEach(function (al) { curatedAlbumKeys[albumKey(al.t)] = 1; });
+      const curatedCollabKeys = {};
+      (baseArtist.collabs || []).forEach(function (c) { curatedCollabKeys[normalize(c.t)] = 1; });
+
+      const songKeys = {}; a.songs.forEach(function (s) { songKeys[normalize(s.t)] = s; });
+      const albumKeys = {}; a.albums.forEach(function (al) { albumKeys[albumKey(al.t)] = al; });
+      const collabKeys = {}; a.collabs.forEach(function (c) { collabKeys[normalize(c.t)] = c; });
+
+      function addSong(entry, allowOverride) {
+        if (!entry || !entry[0]) return;
+        const key = normalize(entry[0]); if (!key) return;
+        const existing = songKeys[key];
+        if (existing) {
+          if (allowOverride) {
+            existing.pop = entry[1];
+            if (entry[2]) existing.album = entry[2];
+            if (entry[3]) existing.aliases = entry[3].slice();
+            if (entry[4]) existing.feat = [].concat(entry[4]);
+          }
+          return;
+        }
+        const s = { t: entry[0], pop: entry[1], album: entry[2] || null, aliases: (entry[3] || []).slice(), feat: entry[4] ? [].concat(entry[4]) : [] };
+        a.songs.push(s); songKeys[key] = s;
+      }
+      function addAlbum(entry, allowOverride) {
+        if (!entry || !entry[0]) return;
+        const key = albumKey(entry[0]); if (!key) return;
+        const existing = albumKeys[key];
+        if (existing) {
+          if (allowOverride) {
+            if (entry[2] != null) existing.pop = entry[2];
+            if (entry[1]) existing.year = entry[1];
+          }
+          return;
+        }
+        const al = { t: entry[0], year: entry[1], pop: entry[2], aliases: (entry[3] || []).slice() };
+        a.albums.push(al); albumKeys[key] = al;
+      }
+      function addCollab(entry, allowOverride) {
+        if (!entry) return;
+        if (typeof entry === "string") entry = [entry, 60];
+        if (!entry[0]) return;
+        const key = normalize(entry[0]); if (!key) return;
+        const existing = collabKeys[key];
+        if (existing) { if (allowOverride && entry[1] != null) existing.pop = entry[1]; return; }
+        const c = { t: entry[0], pop: entry[1] == null ? 60 : entry[1], aliases: (entry[2] || []).slice() };
+        a.collabs.push(c); collabKeys[key] = c;
+      }
+
+      const cat = catalog[a.id] || {};
+      (cat.songs || []).forEach(function (e) { addSong(e, false); });
+      (cat.albums || []).forEach(function (e) { addAlbum(e, false); });
+      (cat.collabs || []).forEach(function (e) { addCollab(e, false); });
+
+      const man = manual[a.id] || {};
+      (man.songs || []).forEach(function (e) { addSong(e, !curatedSongKeys[normalize(e[0])]); });
+      (man.albums || []).forEach(function (e) { addAlbum(e, !curatedAlbumKeys[albumKey(e[0])]); });
+      (man.collabs || []).forEach(function (e) { addCollab(e, !curatedCollabKeys[normalize(typeof e === "string" ? e : e[0])]); });
+    });
+
+    return { artists: artists, artistById: byId, global: base.global || [] };
+  }
+
   /* Share grid emoji per tier */
   function tierEmoji(tier) {
     return (TIERS[tier] || TIERS.miss).emoji || "\u2B1C";
@@ -500,6 +607,7 @@
     wordCount: wordCount,
     hasNumber: hasNumber,
     makePrompt: makePrompt,
+    mergeCatalog: mergeCatalog,
     generateArtistPack: generateArtistPack,
     generateDaily: generateDaily,
     generateUnlimited: generateUnlimited,

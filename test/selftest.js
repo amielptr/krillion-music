@@ -1,11 +1,13 @@
 const DATA = require("../data.js");
 const GLOB = require("../globals.js");
+const CAT = require("../catalog.js");
+const MAN = require("../manual.js");
 const L = require("../logic.js");
 
 let fails = 0;
 function ok(cond, msg){ if(!cond){ fails++; console.log("FAIL: " + msg); } }
 
-const data = { artists: DATA.artists, artistById: DATA.artistById, global: (GLOB.global || (GLOB.default && GLOB.default.global) || []) };
+const data = L.mergeCatalog({ artists: DATA.artists, artistById: DATA.artistById, global: (GLOB.global || (GLOB.default && GLOB.default.global) || []) }, CAT, MAN);
 
 ok(data.artists.length >= 14, "expected >=14 artists, got " + data.artists.length);
 ok(data.global.length >= 6, "expected >=6 global, got " + data.global.length);
